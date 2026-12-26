@@ -91,7 +91,7 @@ final class LocalSchemeHandler: NSObject, WKURLSchemeHandler {
         guard let url = urlSchemeTask.request.url, let fileURL = localFileURL(for: url) else {
             let resp = HTTPURLResponse(url: urlSchemeTask.request.url ?? URL(string: "qingjian://localhost/")!, statusCode: 400, httpVersion: "HTTP/1.1", headerFields: nil)
             urlSchemeTask.didReceive(resp!)
-            urlSchemeTask.didCompleteWithError(NSError(domain: "QingJianLocal", code: 400))
+            urlSchemeTask.didFailWithError(NSError(domain: "QingJianLocal", code: 400))
             activeTaskIDs.remove(taskID)
             return
         }
@@ -116,7 +116,7 @@ final class LocalSchemeHandler: NSObject, WKURLSchemeHandler {
                     if !data.isEmpty { urlSchemeTask.didReceive(data) }
                     urlSchemeTask.didFinish()
                 } else {
-                    urlSchemeTask.didCompleteWithError(NSError(domain: "QingJianLocal", code: 500))
+                    urlSchemeTask.didFailWithError(NSError(domain: "QingJianLocal", code: 500))
                 }
             }
         }
