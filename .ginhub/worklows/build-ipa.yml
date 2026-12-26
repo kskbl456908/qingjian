@@ -1,0 +1,94 @@
+name: 构建青简 IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      bundle_id:
+        description: 'Bundle ID（安装标识；若与他人冲突请改成自己的专属标识）'
+        required: true
+        default: 'com.qingjian.reader'
+        type: string
+      ipa_name:
+        description: 'IPA 文件名'
+        required: false
+        default: '青简阅读器.ipa'
+        type: string
+      macos_runner:
+        description: 'macOS 云端运行环境标签（默认 macos-15；若队列不可用可改 macos-latest）'
+        required: false
+        default: 'macos-15'
+        type: string
+
+concurrency:
+  group: build-qingjian-ipa
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: 编译未签名安装包
+    runs-on: ${{ inputs.macos_runner }}
+    timeout-minutes: 30
+    steps:
+      - name: 拉取工程文件
+        uses: actions/checkout@v4
+
+      - name: 选择云端 Xcode
+        shell: bash
+        run: |
+          set -euo pipefail
+          XCODE_APP="$(ls -d /Applications/Xcode*.app | grep -v -i beta | sort -V | tail -n 1 || true)"
+          if [ -z "$XCODE_APP" ]; then
+            XCODE_APP="$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)"
+          fi
+          echo "使用 $XCODE_APP"
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          xcodebuild -version
+
+      - name: 编译未签名 App
+        shell: bash
+        env:
+          BUNDLE_ID: ${{ inputs.bundle_id }}
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project QingJianReader.xcodeproj \
+            -scheme QingJianReader \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
+            clean build
+          APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/QingJianReader.app"
+          test -d "$APP_PATH"
+          test -f "$APP_PATH/WebReader.tar"
+          test -x "$APP_PATH/QingJianReader"
+
+      - name: 封装 IPA
+        shell: bash
+        env:
+          IPA_NAME: ${{ inputs.ipa_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p build/Payload
+          cp -R "build/DerivedData/Build/Products/Release-iphoneos/QingJianReader.app" build/Payload/
+          cd build
+          rm -f "$IPA_NAME"
+          zip -qry "$IPA_NAME" Payload
+          ls -lh "$IPA_NAME"
+          shasum -a 256 "$IPA_NAME"
+
+      - name: 上传 IPA 安装包
+        uses: actions/upload-artifact@v4
+        with:
+          name: QingJian-IPA
+          path: build/${{ inputs.ipa_name }}
+          if-no-files-found: error
+          retention-days: 14
